@@ -7,15 +7,13 @@
  *
  * Cron jobs automáticos (horário Brasília):
  *   - 09:00 — Relatório matinal de quedas noturnas
- *   - 10:00 — Verificação do certificado digital
  *   - 13:00 — Relatório periódico
  *   - 18:00 — Relatório periódico
  *
  * Comandos:
- *   !status      — Status em tempo real
- *   !relatorio   — Status + incidentes 24h
- *   !certificado — Info do certificado A1
- *   !dbstatus    — Dados brutos do banco
+ *   !status    — Status em tempo real
+ *   !relatorio — Status + incidentes 24h
+ *   !dbstatus  — Dados brutos do banco
  */
 
 import {
@@ -30,11 +28,9 @@ import cron from "node-cron";
 import { config } from "./config";
 import { initDb, getIncidentsSince } from "./database";
 import { Notifier } from "./notifier";
-import { buildMention, isQuietHours } from "./notifier";
 import { BaseMonitor, nowUtc, nowBrasilia } from "./monitors/BaseMonitor";
 import { EveoMonitor } from "./monitors/EveoMonitor";
 import { SefazMonitor } from "./monitors/SefazMonitor";
-import { checkCertificateExpiry } from "./CertificateWatcher";
 import { commands } from "./commands";
 import logger from "./logger";
 
@@ -104,15 +100,12 @@ client.once("ready", async () => {
   await runChecks();
   setInterval(runChecks, config.CHECK_INTERVAL_MS);
 
-  // ── Cron jobs (UTC para evitar bugs de DST) ───────
   // 13:00 Brasília = 16:00 UTC
   cron.schedule("0 16 * * *", () => sendReport(channel, "📅 Relatório 13h"), { timezone: "UTC" });
   // 18:00 Brasília = 21:00 UTC
   cron.schedule("0 21 * * *", () => sendReport(channel, "📅 Relatório 18h"), { timezone: "UTC" });
   // 09:00 Brasília = 12:00 UTC — relatório matinal
   cron.schedule("0 12 * * *", () => sendMorningReport(channel), { timezone: "UTC" });
-  // 10:00 Brasília = 13:00 UTC — verificação do certificado
-  cron.schedule("0 13 * * *", () => sendCertificateCheck(channel), { timezone: "UTC" });
 });
 
 // ── Relatório periódico ──────────────────────────────
@@ -178,56 +171,6 @@ async function sendMorningReport(channel: TextChannel): Promise<void> {
   }
 
   await channel.send({ embeds: [embed] });
-}
-
-// ── Verificação diária do certificado digital ────────
-async function sendCertificateCheck(channel: TextChannel): Promise<void> {
-  const certInfo = checkCertificateExpiry();
-  if (!certInfo) return;
-
-  const { daysRemaining, expiresAt, subject, valid } = certInfo;
-  const expiryStr = expiresAt.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
-
-  // Só envia alerta automático se estiver perto de expirar
-  if (daysRemaining > 30) return;
-
-  let color: number;
-  let title: string;
-  let mention: string | undefined;
-
-  if (!valid || daysRemaining <= 0) {
-    color = 0xe74c3c;
-    title = "🔴 CERTIFICADO DIGITAL EXPIRADO!";
-    mention = buildMention(["ROLE_SUPORTE", "ROLE_IMPLANTACAO"]);
-  } else if (daysRemaining <= 15) {
-    color = 0xe74c3c;
-    title = "🔐 CERTIFICADO EXPIRANDO!";
-    mention = buildMention(["ROLE_SUPORTE", "ROLE_IMPLANTACAO"]);
-  } else {
-    color = 0xe67e22;
-    title = "🔐 Certificado — Atenção";
-  }
-
-  const embed = new EmbedBuilder()
-    .setTitle(title)
-    .setColor(color)
-    .setTimestamp(nowUtc())
-    .addFields(
-      { name: "⏳ Dias Restantes", value: `\`${daysRemaining}\``, inline: true },
-      { name: "📅 Expira em", value: `\`${expiryStr}\``, inline: true },
-      { name: "📋 Titular", value: `\`${subject.substring(0, 80)}\``, inline: false },
-    )
-    .setFooter({ text: `${nowBrasilia()} (Brasília)` });
-
-  if (!valid) {
-    embed.setDescription("⚠️ Certificado **expirado**! Renove imediatamente.");
-  } else if (daysRemaining <= 15) {
-    embed.setDescription(`⚠️ Restam **${daysRemaining} dias**. Renove o certificado A1.`);
-  } else {
-    embed.setDescription(`Certificado expira em **${daysRemaining} dias**. Planeje a renovação.`);
-  }
-
-  await channel.send({ content: mention, embeds: [embed] });
 }
 
 // ── Dispatch de comandos ─────────────────────────────

@@ -3,23 +3,28 @@
  *
  * ARQUITETURA DE TRIPLA VERIFICAÇÃO PONDERADA:
  * A cada ciclo de 60s, este monitor consulta em paralelo 3 fontes distintas:
- *   1. Ping Direto (SOAP mTLS com Certificado A1) -> Peso 4.0 (MAIS Confiável / Dominante)
- *   2. Fazenda Nacional (Scraping Oficial)        -> Peso 2.0 (Confirmação Governo)
- *   3. Webmania (API REST Pública)                -> Peso 1.0 (Confirmação Terceiros)
  *
- * REGRAS DE CONSENSO:
- *   - Como o Ping Direto (4.0) tem peso maior que a soma de Fazenda (2.0) + Webmania (1.0),
- *     ele possui autoridade soberana para evitar falsos alertas caso sites terceiros oscilem.
- *   - Fontes indisponíveis/timeout são ignoradas no cálculo do consenso.
+ *   1. Ping Direto TCP+HTTPS (Peso 3.5 — Dominante)
+ *      Verifica conectividade direta aos servidores estaduais em 2 camadas:
+ *      - Camada 1: TCP Socket na porta 443 (< 3s, verifica disponibilidade do serviço)
+ *      - Camada 2: HTTPS GET para interpretar código HTTP retornado
+ *      Elimina ambiguidade de conexão: se TCP respondeu, servidor está vivo.
  *
- * MONITORES INSTANCIADOS NO BOT:
- *   - SEFAZ NFC-e (Nota Fiscal de Consumidor Eletrônica)
- *   - SEFAZ NF-e  (Nota Fiscal Eletrônica de Grande Porte)
+ *   2. Fazenda Nacional (Peso 2.0)
+ *      Scraping do portal oficial do governo (até 30min de atraso).
+ *
+ *   3. Webmania v3 (Peso 1.5)
+ *      API JSON pública com status por estado e tipo de documento.
+ *
+ * REGRAS DE CONSENSO (limiar = totalPeso / 2 = 3.5):
+ *   - Ping Direto ONLINE (3.5) > limiar → mantém ONLINE sozinho (evita alarmes falsos)
+ *   - Ping Direto OFFLINE (3.5) > limiar → detecta queda sozinho em < 3s
+ *   - Fazenda + Webmania OFFLINE (3.5) > limiar → confirma queda mesmo sem ping
  */
 
 import { BaseMonitor, FetchResult, INotifier, ONLINE, UNSTABLE, OFFLINE, UNKNOWN } from "./BaseMonitor";
-import { checkFazenda } from "./sources/FazendaSource";
-import { checkWebmania } from "./sources/WebmaniaSource";
+import { checkFazenda }    from "./sources/FazendaSource";
+import { checkWebmania }   from "./sources/WebmaniaSource";
 import { checkDirectPing } from "./sources/DirectPingSource";
 import { resolveConsensus, SRC_UNKNOWN } from "./types";
 
@@ -34,7 +39,7 @@ export class SefazMonitor extends BaseMonitor {
   }
 
   async fetchStatus(): Promise<FetchResult> {
-    // 1. Execução Concorrente/Paralela das 3 fontes para performance máxima
+    // 1. Execução concorrente/paralela das 3 fontes para performance máxima
     const [pingDireto, fazenda, webmania] = await Promise.all([
       checkDirectPing(this.docType, this.components),
       checkFazenda   (this.docType, this.components),
@@ -44,7 +49,7 @@ export class SefazMonitor extends BaseMonitor {
     // Log detalhado de telemetria por fonte
     this.log.info(
       `[${this.docType}] ` +
-      `PingDireto=${pingDireto.status.toUpperCase()} | ` +
+      `PingTCP=${pingDireto.status.toUpperCase()} (${pingDireto.responseMs ?? "?"}ms) | ` +
       `Fazenda=${fazenda.status.toUpperCase()} | ` +
       `Webmania=${webmania.status.toUpperCase()}`
     );
@@ -53,14 +58,14 @@ export class SefazMonitor extends BaseMonitor {
     const sources = [pingDireto, fazenda, webmania];
     const { finalStatus, detail } = resolveConsensus(sources);
 
-    // 3. Mapeamento do resultado do consenso para o enum interno do BaseMonitor
+    // 3. Mapeamento para o enum interno do BaseMonitor
     const mapped =
       finalStatus === SRC_UNKNOWN ? UNKNOWN  :
       finalStatus === "offline"   ? OFFLINE  :
       finalStatus === "instável"  ? UNSTABLE :
       ONLINE;
 
-    // 4. Média de tempo de resposta entre as fontes funcionais (em milissegundos)
+    // 4. Média de tempo de resposta entre as fontes funcionais
     const responseTimes = sources
       .map((r) => r.responseMs)
       .filter((ms): ms is number => ms !== null);
@@ -70,4 +75,4 @@ export class SefazMonitor extends BaseMonitor {
 
     return [mapped, avgMs, detail];
   }
-}
+}

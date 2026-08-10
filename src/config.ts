@@ -13,7 +13,6 @@ export const config = {
   DISCORD_TOKEN: process.env.DISCORD_TOKEN ?? "",
   CHANNEL_ID: process.env.CHANNEL_ID ?? "",
 
-
   // ── Fuso horário ───────────────────────────────────────────────────────────
   TIMEZONE_OFFSET: -3, // Brasília UTC-3
 
@@ -46,9 +45,10 @@ export const config = {
   //   "SP2" → Data center SP2 (Osasco)
   EVEO_FILTER_DATACENTERS: ["SP", "RJ"] as string[],
 
-  // ── Monitor SEFAZ (via API pública Webmania) ───────────────────────────────
-  SEFAZ_API_URL:"https://monitorsefaz.webmaniabr.com/v2/components.json",
-  SEFAZ_SUMMARY_URL:"https://monitorsefaz.webmaniabr.com/summary.json",
+  // ── Monitor SEFAZ (via API pública Webmania) ─────────────────────────────
+  SEFAZ_API_URL:         "https://monitorsefaz.webmaniabr.com/v3/components.json",
+  SEFAZ_API_URL_FALLBACK:"https://monitorsefaz.webmaniabr.com/v2/components.json",
+  SEFAZ_SUMMARY_URL:     "https://monitorsefaz.webmaniabr.com/v3/summary.json",
 
   // Autorizadores NFC-e
   SEFAZ_NFCE_COMPONENTS: [

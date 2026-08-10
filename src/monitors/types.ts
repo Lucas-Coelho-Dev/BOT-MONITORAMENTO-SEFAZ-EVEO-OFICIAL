@@ -36,9 +36,9 @@ export interface SourceResult {
  *   INDETER + INDETER + INDETER  → INDETERMINADO (todas offline)
  */
 const SOURCE_WEIGHTS: Record<string, number> = {
-  "Ping Direto": 4.0,
-  "Fazenda Nacional": 2.0,
-  "Webmania": 1.0,
+  "Ping Direto":      3.5,   // TCP Socket + HTTPS GET — conexão direta aos servidores
+  "Fazenda Nacional": 2.0,   // Scraping oficial do governo
+  "Webmania":         1.5,   // API pública v3 — peso levemente aumentado
 };
 
 export function resolveConsensus(results: SourceResult[]): {

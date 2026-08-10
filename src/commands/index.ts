@@ -8,7 +8,6 @@
 import { Message, TextChannel } from "discord.js";
 import { statusCommand } from "./status";
 import { relatorioCommand } from "./relatorio";
-import { certificadoCommand } from "./certificado";
 import { dbstatusCommand } from "./dbstatus";
 
 export interface BotCommand {
@@ -29,5 +28,4 @@ function register(cmd: BotCommand): void {
 
 register(statusCommand);
 register(relatorioCommand);
-register(certificadoCommand);
 register(dbstatusCommand);
